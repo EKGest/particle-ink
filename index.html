@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Particle Ink</title>
+<style>
+  :root {
+    --bg: #050507;
+    --panel-bg: rgba(20, 20, 26, 0.72);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --text: #e8e8ee;
+    --text-dim: #8a8a96;
+    --accent: #00f5d4;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  /* Hint overlay */
+  #hint {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+    z-index: 5;
+    transition: opacity 1s ease;
+    user-select: none;
+  }
+  #hint h1 {
+    font-size: 28px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #00f5d4, #9b5de5, #f15bb5);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  #hint p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  #hint.hidden { opacity: 0; }
+
+  /* Toolbar */
+  #toolbar {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 16px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 18px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    z-index: 10;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .divider {
+    width: 1px;
+    height: 26px;
+    background: var(--panel-border);
+  }
+  .swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch.active {
+    border-color: #fff;
+    transform: scale(1.15);
+  }
+  #sizeSlider {
+    width: 90px;
+    accent-color: var(--accent);
+  }
+  .iconbtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .iconbtn:hover { background: rgba(255,255,255,0.08); }
+  .iconbtn.on {
+    background: var(--accent);
+    color: #041412;
+  }
+  .iconbtn svg { width: 18px; height: 18px; }
+
+  #liveHint {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--text-dim);
+    z-index: 5;
+    opacity: 0.7;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  @media (max-width: 520px) {
+    #toolbar { gap: 8px; padding: 8px 10px; bottom: 14px; }
+    .divider { display: none; }
+    #sizeSlider { width: 60px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div id="hint">
+  <h1>Particle Ink</h1>
+  <p>Draw with your finger or mouse — light trails, alive.</p>
+</div>
+
+<div id="liveHint">1–5 palettes · F freeze · C clear · S save</div>
+
+<div id="toolbar">
+  <div class="group" id="palette"></div>
+  <div class="divider"></div>
+  <div class="group">
+    <input type="range" id="sizeSlider" min="2" max="14" value="6" title="Brush size">
+  </div>
+  <div class="divider"></div>
+  <div class="group">
+    <button class="iconbtn" id="freezeBtn" title="Freeze trails (F)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1M2 12h20"/></svg>
+    </button>
+    <button class="iconbtn" id="clearBtn" title="Clear (C)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m2 0-1 14a1 1 0 01-1 1H7a1 1 0 01-1-1L5 6"/></svg>
+    </button>
+    <button class="iconbtn" id="saveBtn" title="Save PNG (S)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+    </button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const hint = document.getElementById('hint');
+  const paletteEl = document.getElementById('palette');
+  const sizeSlider = document.getElementById('sizeSlider');
+  const freezeBtn = document.getElementById('freezeBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const saveBtn = document.getElementById('saveBtn');
+
+  // ---------- Setup ----------
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let width, height;
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * DPR;
+    canvas.height = height * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // paint background so it isn't transparent
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, width, height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Palettes ----------
+  const palettes = [
+    { name: 'Aurora', colors: ['#00f5d4', '#00bbf9', '#9b5de5', '#f15bb5'] },
+    { name: 'Fire',   colors: ['#ff2d00', '#ff7b00', '#ffd000', '#fff275'] },
+    { name: 'Ocean',  colors: ['#023e8a', '#0077b6', '#00b4d8', '#90e0ef'] },
+    { name: 'Neon',   colors: ['#39ff14', '#ff073a', '#fff01f', '#0ff0fc'] },
+    { name: 'Mono',   colors: ['#ffffff', '#cfcfcf', '#9a9a9a', '#5c5c5c'] },
+  ];
+  let paletteIndex = 0;
+
+  palettes.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'swatch' + (i === 0 ? ' active' : '');
+    btn.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[2]})`;
+    btn.title = p.name + ' (' + (i + 1) + ')';
+    btn.addEventListener('click', () => selectPalette(i));
+    paletteEl.appendChild(btn);
+  });
+
+  function selectPalette(i) {
+    paletteIndex = i;
+    [...paletteEl.children].forEach((el, idx) => el.classList.toggle('active', idx === i));
+  }
+
+  function randomColor() {
+    const colors = palettes[paletteIndex].colors;
+    return colors[(Math.random() * colors.length) | 0];
+  }
+
+  // ---------- Particles ----------
+  let particles = [];
+  const MAX_PARTICLES = 2600;
+  let brushSize = parseFloat(sizeSlider.value);
+  let frozen = false;
+  let t = 0;
+
+  function spawn(x, y, vx, vy) {
+    const spread = 1.4;
+    particles.push({
+      x, y,
+      vx: vx + (Math.random() - 0.5) * spread,
+      vy: vy + (Math.random() - 0.5) * spread,
+      life: 0,
+      maxLife: 50 + Math.random() * 45,
+      size: brushSize * (0.5 + Math.random() * 0.9),
+      color: randomColor(),
+      seed: Math.random() * 1000,
+    });
+    if (particles.length > MAX_PARTICLES) {
+      particles.splice(0, particles.length - MAX_PARTICLES);
+    }
+  }
+
+  function step() {
+    t += 1;
+
+    // fade previous frame for trailing effect (skipped while frozen)
+    ctx.globalCompositeOperation = 'source-over';
+    if (!frozen) {
+      ctx.fillStyle = 'rgba(5, 5, 7, 0.09)';
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += 1;
+      if (p.life >= p.maxLife) {
+        particles.splice(i, 1);
+        continue;
+      }
+      // gentle turbulence via drifting sine noise
+      const n = Math.sin(p.seed + t * 0.02) * 0.15;
+      p.vx += n * 0.3;
+      p.vy += Math.cos(p.seed + t * 0.017) * 0.15 * 0.3 - 0.01; // slight upward drift
+      p.vx *= 0.965;
+      p.vy *= 0.965;
+      p.x += p.vx;
+      p.y += p.vy;
+
+      const lifeRatio = 1 - p.life / p.maxLife;
+      const alpha = Math.max(lifeRatio, 0);
+      const size = p.size * (0.4 + lifeRatio * 0.9);
+
+      ctx.beginPath();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = size * 2.2;
+      ctx.arc(p.x, p.y, Math.max(size, 0.1), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+
+  // ---------- Pointer input ----------
+  let drawing = false;
+  let last = { x: 0, y: 0, t: 0 };
+
+  function dismissHint() {
+    if (!hint.classList.contains('hidden')) hint.classList.add('hidden');
+  }
+
+  function pointerDown(x, y) {
+    drawing = true;
+    dismissHint();
+    last = { x, y, t: performance.now() };
+    // little splat burst on tap
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      spawn(x, y, Math.cos(a) * 1.5, Math.sin(a) * 1.5);
+    }
+  }
+
+  function pointerMove(x, y) {
+    if (!drawing) return;
+    const now = performance.now();
+    const dt = Math.max(now - last.t, 1);
+    const dx = x - last.x, dy = y - last.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = dist / dt; // px per ms
+
+    const steps = Math.max(1, Math.min(Math.floor(dist / 4), 20));
+    for (let s = 0; s < steps; s++) {
+      const ix = last.x + (dx * s) / steps;
+      const iy = last.y + (dy * s) / steps;
+      const count = Math.max(1, Math.min(Math.round(speed * 6), 6));
+      for (let i = 0; i < count; i++) {
+        spawn(ix, iy, dx / dt * 4, dy / dt * 4);
+      }
+    }
+    last = { x, y, t: now };
+  }
+
+  function pointerUp() {
+    drawing = false;
+  }
+
+  canvas.addEventListener('mousedown', (e) => pointerDown(e.clientX, e.clientY));
+  canvas.addEventListener('mousemove', (e) => pointerMove(e.clientX, e.clientY));
+  window.addEventListener('mouseup', pointerUp);
+
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t0 = e.touches[0];
+    pointerDown(t0.clientX, t0.clientY);
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const t0 = e.touches[0];
+    pointerMove(t0.clientX, t0.clientY);
+  }, { passive: false });
+  window.addEventListener('touchend', pointerUp);
+
+  // ---------- Controls ----------
+  sizeSlider.addEventListener('input', () => {
+    brushSize = parseFloat(sizeSlider.value);
+  });
+
+  function toggleFreeze() {
+    frozen = !frozen;
+    freezeBtn.classList.toggle('on', frozen);
+  }
+  freezeBtn.addEventListener('click', toggleFreeze);
+
+  function clearCanvas() {
+    particles = [];
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, width, height);
+  }
+  clearBtn.addEventListener('click', clearCanvas);
+
+  function saveImage() {
+    const link = document.createElement('a');
+    link.download = 'particle-ink-' + Date.now() + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+  saveBtn.addEventListener('click', saveImage);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key >= '1' && e.key <= '5') selectPalette(parseInt(e.key, 10) - 1);
+    else if (e.key === 'f' || e.key === 'F') toggleFreeze();
+    else if (e.key === 'c' || e.key === 'C') clearCanvas();
+    else if (e.key === 's' || e.key === 'S') saveImage();
+  });
+
+  // fade hint automatically after a bit even without interaction
+  setTimeout(dismissHint, 6000);
+})();
+</script>
+</body>
+</html>
