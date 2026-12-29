@@ -196,6 +196,15 @@
   let width, height;
 
   function resize() {
+    // keep the drawing when the phone rotates or the browser bar hides
+    let old = null;
+    if (canvas.width && width) {
+      old = document.createElement('canvas');
+      old.width = canvas.width;
+      old.height = canvas.height;
+      old.getContext('2d').drawImage(canvas, 0, 0);
+    }
+    const oldW = width, oldH = height;
     width = window.innerWidth;
     height = window.innerHeight;
     canvas.width = width * DPR;
@@ -203,7 +212,11 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     // paint background so it isn't transparent
     ctx.fillStyle = '#050507';
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
     ctx.fillRect(0, 0, width, height);
+    if (old) ctx.drawImage(old, 0, 0, oldW, oldH);
   }
   window.addEventListener('resize', resize);
   resize();
@@ -365,6 +378,7 @@
     pointerMove(t0.clientX, t0.clientY);
   }, { passive: false });
   window.addEventListener('touchend', pointerUp);
+  window.addEventListener('touchcancel', pointerUp);
 
   // ---------- Controls ----------
   sizeSlider.addEventListener('input', () => {
@@ -394,6 +408,7 @@
   saveBtn.addEventListener('click', saveImage);
 
   window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave Ctrl+C, Ctrl+S etc. to the browser
     if (e.key >= '1' && e.key <= '5') selectPalette(parseInt(e.key, 10) - 1);
     else if (e.key === 'f' || e.key === 'F') toggleFreeze();
     else if (e.key === 'c' || e.key === 'C') clearCanvas();
